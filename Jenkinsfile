@@ -41,6 +41,9 @@ pipeline {
     post {
         success {
             echo 'Terraform CI pipeline completed successfully!'
+
+            archiveArtifacts artifacts: 'terraform/.terraform.lock.hcl',
+                             fingerprint: true
         }
 
         failure {
@@ -48,3 +51,4 @@ pipeline {
         }
     }
 }
+
