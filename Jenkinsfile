@@ -7,12 +7,6 @@ pipeline {
 
     stages {
 
-        stage('Checkout GitHub') {
-            steps {
-                checkout scm
-            }
-        }
-
         stage('Terraform Version') {
             steps {
                 sh 'terraform version'
