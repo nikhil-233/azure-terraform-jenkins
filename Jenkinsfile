@@ -67,7 +67,31 @@ pipeline {
         stage('Terraform Init') {
             steps {
                 dir('terraform') {
-                    sh 'terraform init -backend=false -input=false'
+                    withCredentials([
+                        string(credentialsId: 'arm-client-id',
+                               variable: 'ARM_CLIENT_ID'),
+
+                        string(credentialsId: 'arm-client-secret',
+                               variable: 'ARM_CLIENT_SECRET'),
+
+                        string(credentialsId: 'arm-tenant-id',
+                               variable: 'ARM_TENANT_ID'),
+
+                        string(credentialsId: 'arm-subscription-id',
+                               variable: 'ARM_SUBSCRIPTION_ID')
+                    ]) {
+                        sh '''
+                            set +x
+
+                            export ARM_USE_CLI=false
+                            export ARM_USE_OIDC=false
+
+                            terraform init \
+                              -reconfigure \
+                              -backend-config=backend-dev.hcl \
+                              -input=false
+                        '''
+                    }
                 }
             }
         }
@@ -83,7 +107,7 @@ pipeline {
 
     post {
         success {
-            echo 'Terraform CI and Azure authentication completed successfully!'
+            echo 'Terraform CI, Azure authentication and remote backend initialization completed successfully!'
 
             archiveArtifacts artifacts: 'terraform/.terraform.lock.hcl',
                              fingerprint: true
