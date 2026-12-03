@@ -4,6 +4,7 @@ pipeline {
 
     options {
         timestamps()
+        disableConcurrentBuilds()
     }
 
     stages {
@@ -28,8 +29,6 @@ pipeline {
                 ]) {
                     sh '''
                         set +x
-                        export AZURE_CONFIG_DIR="$(mktemp -d)"
-                        trap 'az logout >/dev/null 2>&1 || true; rm -rf "$AZURE_CONFIG_DIR"' EXIT
 
                         az login \
                           --service-principal \
@@ -38,10 +37,14 @@ pipeline {
                           --tenant "$ARM_TENANT_ID" \
                           --output none
 
+                        az account set \
+                          --subscription "$ARM_SUBSCRIPTION_ID"
+
                         az account show \
-                          --subscription "$ARM_SUBSCRIPTION_ID" \
                           --query "{Subscription:name, State:state}" \
                           --output table
+
+                        az logout
                     '''
                 }
             }
@@ -70,6 +73,7 @@ pipeline {
                     ]) {
                         sh '''
                             set +x
+
                             export ARM_USE_CLI=false
                             export ARM_USE_OIDC=false
 
@@ -108,6 +112,7 @@ pipeline {
                     ]) {
                         sh '''
                             set +x
+
                             export ARM_USE_CLI=false
                             export ARM_USE_OIDC=false
 
@@ -119,18 +124,58 @@ pipeline {
                 }
             }
         }
+
+        stage('Approve Terraform Apply') {
+            steps {
+                input message: 'Review the Terraform plan. Approve creation of the Azure resources?',
+                      ok: 'Approve and Deploy'
+            }
+        }
+
+        stage('Terraform Apply') {
+            steps {
+                dir('terraform') {
+                    withCredentials([
+                        string(credentialsId: 'arm-client-id',
+                               variable: 'ARM_CLIENT_ID'),
+                        string(credentialsId: 'arm-client-secret',
+                               variable: 'ARM_CLIENT_SECRET'),
+                        string(credentialsId: 'arm-tenant-id',
+                               variable: 'ARM_TENANT_ID'),
+                        string(credentialsId: 'arm-subscription-id',
+                               variable: 'ARM_SUBSCRIPTION_ID')
+                    ]) {
+                        sh '''
+                            set +x
+
+                            export ARM_USE_CLI=false
+                            export ARM_USE_OIDC=false
+
+                            terraform apply \
+                              -input=false \
+                              tfplan
+                        '''
+                    }
+                }
+            }
+        }
     }
 
     post {
         success {
-            echo 'Terraform CI and Plan completed successfully!'
-
-            archiveArtifacts artifacts: 'terraform/.terraform.lock.hcl,terraform/tfplan',
-                             fingerprint: true
+            echo 'Terraform pipeline completed successfully!'
         }
 
         failure {
-            echo 'Pipeline failed. Check the console output.'
+            echo 'Terraform pipeline failed. Check the Jenkins console output.'
+        }
+
+        always {
+            archiveArtifacts(
+                artifacts: 'terraform/.terraform.lock.hcl',
+                fingerprint: true,
+                allowEmptyArchive: true
+            )
         }
     }
 }
