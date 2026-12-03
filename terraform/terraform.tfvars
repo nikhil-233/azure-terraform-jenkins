@@ -13,4 +13,4 @@ vm_size = "Standard_B1s"
 admin_username = "azureadmin"
 
 # Trusted Public IP for SSH access
-admin_cidr = "YOUR_PUBLIC_IP/32"
+admin_cidr = "192.168.1.0/32"
