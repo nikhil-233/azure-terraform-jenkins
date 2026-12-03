@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -10,6 +11,48 @@ pipeline {
         stage('Terraform Version') {
             steps {
                 sh 'terraform version'
+            }
+        }
+
+        stage('Azure Authentication Test') {
+            steps {
+                withCredentials([
+                    string(credentialsId: 'arm-client-id',
+                           variable: 'ARM_CLIENT_ID'),
+
+                    string(credentialsId: 'arm-client-secret',
+                           variable: 'ARM_CLIENT_SECRET'),
+
+                    string(credentialsId: 'arm-tenant-id',
+                           variable: 'ARM_TENANT_ID'),
+
+                    string(credentialsId: 'arm-subscription-id',
+                           variable: 'ARM_SUBSCRIPTION_ID')
+                ]) {
+                    sh '''
+                        set +x
+
+                        export AZURE_CONFIG_DIR="$(mktemp -d)"
+
+                        trap 'az logout >/dev/null 2>&1 || true; rm -rf "$AZURE_CONFIG_DIR"' EXIT
+
+                        echo "Testing Azure Service Principal authentication..."
+
+                        az login \
+                          --service-principal \
+                          --username "$ARM_CLIENT_ID" \
+                          --password "$ARM_CLIENT_SECRET" \
+                          --tenant "$ARM_TENANT_ID" \
+                          --output none
+
+                        echo "Azure authentication successful!"
+
+                        az account show \
+                          --subscription "$ARM_SUBSCRIPTION_ID" \
+                          --query "{Subscription:name, State:state}" \
+                          --output table
+                    '''
+                }
             }
         }
 
@@ -40,15 +83,14 @@ pipeline {
 
     post {
         success {
-            echo 'Terraform CI pipeline completed successfully!'
+            echo 'Terraform CI and Azure authentication completed successfully!'
 
             archiveArtifacts artifacts: 'terraform/.terraform.lock.hcl',
                              fingerprint: true
         }
 
         failure {
-            echo 'Terraform CI pipeline failed. Check the console output.'
+            echo 'Pipeline failed. Check the console output.'
         }
     }
 }
-
